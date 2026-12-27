@@ -9,7 +9,7 @@ every turn.
 [中文说明](README.zh-CN.md)
 
 ```console
-$ descfit check --path examples
+$ descfit check --path examples --lang en
 descfit bill — 2 skill(s) found (rules 2026-12 public docs, visibility simulation)
 claude-code listing (context 200k, budget ~2000 est. tokens, used ~369):
   2 visible · 0 truncated · 0 shortened · 0 name-only · 0 omitted  (of 2 skills)
@@ -17,8 +17,11 @@ codex listing (context 200k, budget ~4000 est. tokens, used ~282):
   1 visible · 1 truncated · 0 shortened · 0 name-only · 0 omitted  (of 2 skills)
   [truncated] pdf-tools                    1024/1372 chars  lost: invoice reconciliation, …
 MCP: 2 configured server(s), 2 enabled
+  docs                     [claude-project    ] remote URL (redacted), https
+  filesystem               [claude-project    ] npx (3 args, values redacted)
   tool-definition bill: ~20 tools × ~400 tok ≈ 8000 est. tokens/turn (range 4000–16000;
   ESTIMATE from config only — run with --probe to measure tools/list)
+verdict: 1 degradation(s): descriptions truncated/shortened or missing, …
 ```
 
 With 160 installed skills (~383-char descriptions, 200k context) the same
@@ -56,10 +59,16 @@ descfit mcp-serve            # run as an MCP stdio server (read-only tools)
 
 Options: `--path <dir>` (repeatable; scan this instead of defaults),
 `--include-defaults`, `--mcp-config <file>`, `--agent claude-code|codex|both`,
-`--context 200k|1m|unknown`, `--json`, `--no-fail`,
+`--context 200k|1m|unknown`, `--lang zh|en` (interface language; default
+follows locale, Chinese when unset/other), `--json`, `--no-fail`,
 `--assume-tools/--assume-tokens` (estimate assumptions),
-`--filler-chars` (stress). Exit codes: `0` clean, `1` findings
-(name-only / omitted / duplicates), `2` usage error — CI-friendly.
+`--filler-chars` (stress). Exit codes: `0` clean/degraded-only, `1`
+findings (name-only / omitted / duplicates / malformed-config warnings /
+nothing found — an empty scan is never a pass), `2` usage error
+(including a nonexistent `--path`) — CI-friendly. Every report carries
+its `assumptions` (in `--json`, and as a footer in human output) and an
+honest `verdict`: `clean` only when every description is fully visible;
+truncation/missing descriptions report `degraded`, never a false pass.
 
 Discovery (read-only): `~/.claude/skills`, `~/.codex/skills`,
 `~/.agents/skills`, `./.claude/skills`, `./.codex/skills`, `./skills`, and MCP
@@ -75,7 +84,11 @@ ceiling: the most fillers it tolerates before going name-only.
 - Default mode is **read-only and offline**. Configured MCP commands are
   **never executed** unless you pass `--probe` explicitly (per-server
   timeout, default 5s; remote/url servers are not probed).
-- Env values and full arg lists from configs are never printed.
+- **Secrets are redacted, always**: URL host/path/userinfo/query values,
+  command text (only an allowlisted launcher like `npx`/`node` is named),
+  arg values, env values and header values are never printed — only
+  presence and counts (`url_has_credentials`, `args_count`, …). Probe
+  errors report codes/kinds only, never server payloads.
 - No security scanning, no trigger-rate claims (see below).
 
 ## Honest boundaries
@@ -96,12 +109,46 @@ ceiling: the most fillers it tolerates before going name-only.
 
 ## Install
 
-Download a release binary (Linux/macOS/Windows, x86_64 + arm64), or:
+macOS / Linux (detects OS/arch, verifies SHA256, installs to `~/.local/bin`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/xiaoyuzhou21/descfit/main/install.sh | sh
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/xiaoyuzhou21/descfit/main/install.ps1 | iex
+```
+
+> Wary of `curl | sh`? Fair — the scripts are short; read
+> [install.sh](install.sh) first, or download your platform's archive
+> from [Releases](https://github.com/xiaoyuzhou21/descfit/releases) and
+> verify it against `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt`).
+> Then run `descfit --version` to verify.
+
+**Let your AI install it** — copy this one sentence to your AI agent:
+
+> Please install descfit for me: download the build for my system from
+> the latest Release at https://github.com/xiaoyuzhou21/descfit, verify
+> its SHA256, put it on PATH, run `descfit --version` to verify, and tell
+> me how to use it (one line: audit why an installed skill/MCP never
+> triggers — `descfit check`). Agent-readable steps: [llms.txt](llms.txt).
+
+| Platform | Asset |
+|---|---|
+| Linux x86_64 | `descfit-v0.1.0-linux-x86_64.tar.gz` |
+| Linux arm64 | `descfit-v0.1.0-linux-arm64.tar.gz` |
+| macOS Apple Silicon (arm64) | `descfit-v0.1.0-macos-arm64.tar.gz` |
+| macOS Intel (x86_64) | `descfit-v0.1.0-macos-x86_64.tar.gz` |
+| Windows x86_64 | `descfit-v0.1.0-windows-x86_64.zip` |
+
+Or build from source (zero dependencies, ~0.6 MB binary):
 
 ```console
 cargo install --git https://github.com/xiaoyuzhou21/descfit
 # or from a checkout:
-cargo build --release   # zero dependencies, ~0.6 MB binary
+cargo build --release
 ```
 
 Use as an MCP server: `{"mcpServers": {"descfit": {"command": "descfit", "args": ["mcp-serve"]}}}`

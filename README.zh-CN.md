@@ -8,14 +8,17 @@
 
 ```console
 $ descfit check --path examples
-descfit bill — 2 skill(s) found (rules 2026-12 public docs, visibility simulation)
-claude-code listing (context 200k, budget ~2000 est. tokens, used ~369):
-  2 visible · 0 truncated · 0 shortened · 0 name-only · 0 omitted  (of 2 skills)
-codex listing (context 200k, budget ~4000 est. tokens, used ~282):
-  1 visible · 1 truncated · 0 shortened · 0 name-only · 0 omitted  (of 2 skills)
-  [truncated] pdf-tools                    1024/1372 chars  lost: invoice reconciliation, …
-MCP: 2 configured server(s), 2 enabled
-  tool-definition bill: ~20 tools × ~400 tok ≈ 8000 est. tokens/turn（估算，--probe 实测）
+descfit 账单 — 2 个技能 (规则 2026-12 public docs, 可见性模拟)
+claude-code 清单 (上下文 200k, 预算 ~2000 估算 token, 已用 ~369):
+  2 完整可见 · 0 被截断 · 0 被缩短 · 0 只剩名字 · 0 被省略  (共 2 个技能)
+codex 清单 (上下文 200k, 预算 ~4000 估算 token, 已用 ~282):
+  1 完整可见 · 1 被截断 · 0 被缩短 · 0 只剩名字 · 0 被省略  (共 2 个技能)
+  [truncated] pdf-tools                    1024/1372 字符  丢失触发词: invoice reconciliation, …
+MCP: 2 个已配置 server, 2 个启用
+  docs                     [claude-project    ] 远程 URL（已脱敏）, https
+  filesystem               [claude-project    ] npx (3 个参数，值已脱敏)
+  工具定义账单: ~20 个工具 × ~400 tok ≈ 8000 估算 token/轮 (区间 4000–16000; 仅按配置估算 ESTIMATE——加 --probe 实测 tools/list)
+结论: 1 处降级（描述被截断/缩短或缺失），触发词可能已掉到截断点后——把触发词前置、缩短描述
 ```
 
 装 160 个技能（描述约 383 字符、200k 上下文）时，同一检查复现了大家报告的
@@ -48,9 +51,14 @@ descfit mcp-serve            # 作为 MCP stdio server 运行（只读工具）
 
 选项：`--path <目录>`（可重复，替代默认扫描）、`--include-defaults`、
 `--mcp-config <文件>`、`--agent claude-code|codex|both`、
-`--context 200k|1m|unknown`、`--json`、`--no-fail`、
+`--context 200k|1m|unknown`、`--lang zh|en`（界面语言，默认跟随 locale、
+未设置/其他时中文）、`--json`、`--no-fail`、
 `--assume-tools/--assume-tokens`（估算假设）、`--filler-chars`（stress）。
-退出码：`0` 干净、`1` 有发现（只剩名字/被省略/重名）、`2` 用法错误，可进 CI。
+退出码：`0` 干净/仅降级、`1` 有发现（只剩名字/被省略/重名/配置损坏警告/
+什么都没发现——空扫描永不算通过）、`2` 用法错误（含 `--path` 不存在），可进
+CI。每份报告都带 `assumptions`（`--json` 里完整列出，人读输出有页脚）和
+诚实结论 `verdict`：只有每条描述都完整可见才报 `clean`；截断/缺描述报
+`degraded`，不给假安心。
 
 发现范围（只读）：`~/.claude/skills`、`~/.codex/skills`、`~/.agents/skills`、
 `./.claude/skills`、`./.codex/skills`、`./skills`，以及 MCP 配置 `.mcp.json`、
@@ -64,7 +72,10 @@ descfit mcp-serve            # 作为 MCP stdio server 运行（只读工具）
 
 - 默认**只读、离线**。配置里的 MCP 命令**绝不执行**，除非显式 `--probe`
   （每 server 超时默认 5 秒；远程/url server 不探针）。
-- 配置里的 env 值和完整参数列表永不打印。
+- **密钥一律脱敏**：URL 的 host/路径/userinfo/query 值、command 原文（只报
+  `npx`/`node` 这类白名单启动器名）、参数值、env 值、header 值永不打印，
+  只报存在与计数（如 `url_has_credentials`、`args_count`）。探针错误只报
+  错误码/类型，不回显服务端 payload。
 - 不做安全扫描，不宣称触发率。
 
 ## 诚实边界
@@ -80,12 +91,44 @@ descfit mcp-serve            # 作为 MCP stdio server 运行（只读工具）
 
 ## 安装
 
-下载 release 二进制（Linux/macOS/Windows，x86_64 + arm64），或：
+macOS / Linux（一键：识别系统/架构、校验 SHA256、装到 `~/.local/bin`）：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/xiaoyuzhou21/descfit/main/install.sh | sh
+```
+
+Windows PowerShell：
+
+```powershell
+irm https://raw.githubusercontent.com/xiaoyuzhou21/descfit/main/install.ps1 | iex
+```
+
+> 不放心 `curl | sh` 很正常：脚本很短，先打开 [install.sh](install.sh)
+> 看完再跑，或者到 [Releases](https://github.com/xiaoyuzhou21/descfit/releases)
+> 手动下载对应平台的包并核对 `SHA256SUMS.txt`（`sha256sum -c SHA256SUMS.txt`）。
+> 装好后运行 `descfit --version` 验证。
+
+**让 AI 帮你装**——把这一句话复制给你的 AI agent：
+
+> 请帮我安装 descfit：从 https://github.com/xiaoyuzhou21/descfit 的最新
+> Release 下载适合我系统的版本，校验 SHA256，装到 PATH 并运行
+> `descfit --version` 验证，装好告诉我怎么用（一句话：审计装了技能/MCP
+> 却不触发的原因：`descfit check`）。给 agent 看的步骤见 [llms.txt](llms.txt)。
+
+| 平台 | 资产 |
+|---|---|
+| Linux x86_64 | `descfit-v0.1.0-linux-x86_64.tar.gz` |
+| Linux arm64 | `descfit-v0.1.0-linux-arm64.tar.gz` |
+| macOS Apple Silicon（arm64） | `descfit-v0.1.0-macos-arm64.tar.gz` |
+| macOS Intel（x86_64） | `descfit-v0.1.0-macos-x86_64.tar.gz` |
+| Windows x86_64 | `descfit-v0.1.0-windows-x86_64.zip` |
+
+或从源码构建（零依赖，约 0.6 MB）：
 
 ```console
 cargo install --git https://github.com/xiaoyuzhou21/descfit
 # 或本地构建：
-cargo build --release   # 零依赖，约 0.6 MB
+cargo build --release
 ```
 
 作 MCP server：`{"mcpServers": {"descfit": {"command": "descfit", "args": ["mcp-serve"]}}}`

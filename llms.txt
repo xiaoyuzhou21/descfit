@@ -1,0 +1,29 @@
+# descfit
+
+> Agent-readable install instructions. Installed a skill/MCP but it never
+> triggers? descfit simulates, offline, the skill listing Claude Code /
+> Codex actually see — truncated / name-only / omitted descriptions, lost
+> trigger words, duplicate names, and the MCP tool-definition token bill:
+> `descfit check`.
+> 中文：装了技能/MCP 却不触发？descfit 离线模拟 Claude Code / Codex 实际
+> 看到的技能清单（截断/只剩名字/被省略、丢失触发词、重名、MCP token
+> 账单）：`descfit check`（界面默认中文，`--lang en` 切英文）。
+
+## Install for a human on this machine
+
+- macOS/Linux: `curl -fsSL https://raw.githubusercontent.com/xiaoyuzhou21/descfit/main/install.sh | sh`
+  (detects OS/arch, downloads latest Release asset from
+  https://github.com/xiaoyuzhou21/descfit/releases, verifies SHA256
+  against SHA256SUMS.txt, installs to ~/.local/bin, prints version)
+- Windows PowerShell: `irm https://raw.githubusercontent.com/xiaoyuzhou21/descfit/main/install.ps1 | iex`
+  (installs to %LOCALAPPDATA%\Programs\descfit, adds user PATH)
+- Manual: download the asset matching the OS/arch from the latest
+  Release, verify SHA256SUMS.txt, unpack, put the `descfit` binary on PATH.
+- Verify: `descfit --version` must exit 0 and print a version.
+- If the platform has no prebuilt binary, say so plainly and link the
+  Releases page; do not claim success. Building from source needs Rust:
+  `cargo build --release` in a clone of the repo.
+- Docs: README.md (English), README.zh-CN.md (简体中文).
+- Safety: read-only and offline by default; never run `descfit mcp --probe`
+  (it spawns configured MCP servers) without the user's explicit OK.
+  Config secrets are redacted in all output.

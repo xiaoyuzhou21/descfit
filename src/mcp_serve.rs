@@ -3,7 +3,10 @@
 //! never exposed here (no executing configured commands via MCP).
 
 use crate::json::{self, Value};
-use crate::{discover_mcp_servers, discover_skills, simulate, Agent, ScanOptions};
+use crate::{
+    assumptions, discover_mcp_servers_with_warnings, discover_skills_with_warnings, simulate,
+    Agent, ScanOptions,
+};
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -91,10 +94,10 @@ fn run_tool(name: &str, args: &Value) -> Result<String, String> {
             .and_then(|v| v.as_str())
             .unwrap_or("200k"),
     )?;
-    let skills = discover_skills(&opts);
+    let (skills, skill_warnings) = discover_skills_with_warnings(&opts);
     match name {
         "descfit_scan" => {
-            let servers = discover_mcp_servers(&opts, &[]);
+            let (servers, mcp_warnings) = discover_mcp_servers_with_warnings(&opts, &[]);
             let mut out = format!("{} skills, {} MCP servers\n", skills.len(), servers.len());
             for sk in &skills {
                 out.push_str(&format!(
@@ -112,6 +115,10 @@ fn run_tool(name: &str, args: &Value) -> Result<String, String> {
                     sv.config_path.display()
                 ));
             }
+            for w in skill_warnings.iter().chain(mcp_warnings.iter()) {
+                out.push_str(&format!("warning: {w}\n"));
+            }
+            out.push_str("config secrets are redacted: only names/counts are reported\n");
             Ok(out)
         }
         "descfit_simulate" | "descfit_check" => {
@@ -141,7 +148,7 @@ fn run_tool(name: &str, args: &Value) -> Result<String, String> {
                 }
             }
             if name == "descfit_check" {
-                let servers = discover_mcp_servers(&opts, &[]);
+                let (servers, mcp_warnings) = discover_mcp_servers_with_warnings(&opts, &[]);
                 let est = crate::estimate_mcp_bill(&servers, 10, 400);
                 out.push_str(&format!(
                     "MCP: {} servers ({} enabled), estimated ~{} tools, ~{} est. tokens/turn (estimate only; run descfit check --probe locally for real numbers)\n",
@@ -153,6 +160,16 @@ fn run_tool(name: &str, args: &Value) -> Result<String, String> {
                 for (n, c) in crate::duplicate_names(servers.iter().map(|x| x.name.as_str())) {
                     out.push_str(&format!("duplicate MCP server name: {n} x{c}\n"));
                 }
+                for w in &mcp_warnings {
+                    out.push_str(&format!("warning: {w}\n"));
+                }
+            }
+            for w in &skill_warnings {
+                out.push_str(&format!("warning: {w}\n"));
+            }
+            out.push_str("assumptions:\n");
+            for a in assumptions() {
+                out.push_str(&format!("- {a}\n"));
             }
             Ok(out)
         }

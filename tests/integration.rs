@@ -24,7 +24,12 @@ fn write_skill(root: &std::path::Path, name: &str, desc: &str) {
 }
 
 fn run(args: &[&str]) -> (i32, String) {
-    let out = Command::new(bin()).args(args).output().unwrap();
+    // Pin English so assertions are locale-independent (zh is the default).
+    let mut full: Vec<&str> = args.to_vec();
+    if !full.iter().any(|a| a.starts_with("--lang")) {
+        full.extend(["--lang", "en"]);
+    }
+    let out = Command::new(bin()).args(&full).output().unwrap();
     (
         out.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&out.stdout).to_string(),
@@ -192,4 +197,108 @@ fn mcp_serve_handshake_and_tool_call() {
 fn usage_error_exit_2() {
     let (code, _) = run(&["simulate", "--agent", "banana"]);
     assert_eq!(code, 2);
+}
+
+#[test]
+fn canary_secrets_never_echoed() {
+    // P0 regression: URL userinfo/query/fragment, command-embedded tokens,
+    // args, env and header values must never appear in any output mode.
+    let root = tmpdir("canary");
+    write_skill(&root, "alpha", "Do alpha things. Use when user says alpha.");
+    std::fs::write(
+        root.join(".mcp.json"),
+        r#"{"mcpServers":{
+          "remote":{"url":"https://user:CANARY-PASS-1@example.com/mcp?token=CANARY-QUERY-2#CANARY-FRAG-3",
+                    "headers":{"Authorization":"Bearer CANARY-HEADER-4"}},
+          "local":{"command":"/opt/CANARY-CMD-5/run.sh","args":["--api-key","CANARY-ARG-6"],
+                   "env":{"KEY":"CANARY-ENV-7"}},
+          "weird":{"command":"CANARY-CMD-8"}
+        }}"#,
+    )
+    .unwrap();
+    for args in [
+        vec!["check", "--path", root.to_str().unwrap()],
+        vec!["check", "--path", root.to_str().unwrap(), "--json"],
+        vec!["scan", "--path", root.to_str().unwrap()],
+        vec!["scan", "--path", root.to_str().unwrap(), "--json"],
+        vec!["mcp", "--path", root.to_str().unwrap()],
+        vec!["mcp", "--path", root.to_str().unwrap(), "--json"],
+    ] {
+        let (_, out) = run(&args);
+        for canary in [
+            "CANARY-PASS-1",
+            "CANARY-QUERY-2",
+            "CANARY-FRAG-3",
+            "CANARY-HEADER-4",
+            "CANARY-CMD-5",
+            "CANARY-ARG-6",
+            "CANARY-ENV-7",
+            "CANARY-CMD-8",
+            "example.com",
+        ] {
+            assert!(!out.contains(canary), "{canary} leaked in {args:?}:\n{out}");
+        }
+    }
+    // Presence/counts are still reported.
+    let (_, out) = run(&["mcp", "--path", root.to_str().unwrap(), "--json"]);
+    assert!(out.contains("\"url_has_credentials\":true"), "{out}");
+    assert!(out.contains("\"url_query_param_count\":1"), "{out}");
+    assert!(out.contains("\"header_keys\":1"), "{out}");
+    assert!(out.contains("\"command_present\":true"), "{out}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bad_path_and_malformed_config_are_not_false_green() {
+    let (code, _) = run(&["check", "--path", "/nonexistent-descfit-dir-xyz"]);
+    assert_eq!(code, 2, "nonexistent --path must be a usage error");
+    let root = tmpdir("malformed");
+    write_skill(&root, "alpha", "Do alpha. Use when alpha.");
+    std::fs::write(root.join(".mcp.json"), "{not json, token=CANARY-BAD-9").unwrap();
+    let (code, out) = run(&["check", "--path", root.to_str().unwrap()]);
+    assert_eq!(code, 1, "malformed config must be a finding: {out}");
+    assert!(out.contains("malformed MCP config"), "{out}");
+    assert!(!out.contains("CANARY-BAD-9"), "{out}");
+    let (code, out) = run(&["check", "--path", root.to_str().unwrap(), "--json"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("\"warnings\""), "{out}");
+    assert!(out.contains("\"assumptions\""), "{out}");
+    assert!(out.contains("\"verdict\":\"findings\""), "{out}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn verdict_degraded_and_nothing_found_are_not_clean() {
+    // One over-cap skill: truncated but not name-only -> degraded, not clean.
+    let root = tmpdir("degraded");
+    write_skill(&root, "big", &"word ".repeat(400));
+    let (_, out) = run(&["check", "--path", root.to_str().unwrap(), "--json"]);
+    assert!(out.contains("\"verdict\":\"degraded\""), "{out}");
+    let _ = std::fs::remove_dir_all(&root);
+    // Empty dir: nothing-found, exit 1 (never a pass).
+    let root = tmpdir("empty");
+    let (code, out) = run(&["check", "--path", root.to_str().unwrap(), "--json"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("\"verdict\":\"nothing-found\""), "{out}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn chinese_is_default_and_lang_switches() {
+    let root = tmpdir("lang");
+    write_skill(&root, "alpha", "Do alpha. Use when alpha.");
+    let out = Command::new(bin())
+        .args(["check", "--path", root.to_str().unwrap()])
+        .env_remove("LC_ALL")
+        .env_remove("LANGUAGE")
+        .env_remove("LANG")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("账单"), "zh default expected:\n{text}");
+    let (_, out) = run(&["check", "--path", root.to_str().unwrap(), "--lang", "en"]);
+    assert!(out.contains("bill"), "{out}");
+    let (code, _) = run(&["check", "--lang", "fr"]);
+    assert_eq!(code, 2);
+    let _ = std::fs::remove_dir_all(&root);
 }

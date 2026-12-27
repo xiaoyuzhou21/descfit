@@ -4,7 +4,12 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -15,8 +20,14 @@ jobs:
       - run: cargo test --locked
       - run: cargo build --release --locked
       - name: smoke
+        shell: bash
         run: |
-          ./target/release/descfit --version
-          ./target/release/descfit check --path examples
-          ./target/release/descfit check --path examples --json
-          ./target/release/descfit stress examples/demo-skills/pdf-tools --installed 15 --no-fail
+          bin=./target/release/descfit
+          [ "$RUNNER_OS" = "Windows" ] && bin=./target/release/descfit.exe
+          "$bin" --version
+          "$bin" check --path examples
+          "$bin" check --path examples --lang en
+          "$bin" check --path examples --json
+          "$bin" stress examples/demo-skills/pdf-tools --installed 15 --no-fail
+          # bad path must not false-green
+          if "$bin" check --path ./does-not-exist-xyz; then exit 1; fi

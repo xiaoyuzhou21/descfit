@@ -22,5 +22,16 @@ First release.
   synthetic filler skills (target last, worst case) + survival ceiling.
 - `mcp-serve`: MCP stdio server exposing `descfit_check`,
   `descfit_simulate`, `descfit_scan` (read-only; probe never exposed).
-- `--json` everywhere; exit codes 0 clean / 1 findings / 2 usage error.
+- `--json` everywhere (with `assumptions`, `warnings`, honest `verdict`);
+  exit codes 0 clean-or-degraded-only / 1 findings (name-only, omitted,
+  duplicates, malformed-config warnings, nothing found) / 2 usage error
+  (including nonexistent `--path`). Truncation/missing descriptions report
+  `degraded`, never a false-clean verdict.
+- Secret redaction: URL host/path/userinfo/query values, command text
+  (allowlisted launcher names only), arg/env/header values are never
+  printed — presence and counts only; probe errors carry codes, not
+  payloads. Canary regression tests cover every output mode.
+- Chinese interface by default, `--lang zh|en` (follows locale).
+- One-line installers `install.sh` / `install.ps1` (SHA256-verified)
+  and agent-readable `llms.txt`.
 - Zero dependencies; hand-rolled JSON / frontmatter / TOML-subset parsing.

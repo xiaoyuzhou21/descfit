@@ -66,7 +66,7 @@ jobs:
           stage="descfit-$TAG-$LABEL"
           mkdir -p dist "$stage"
           cp "target/$TARGET/release/$BIN" "$stage/"
-          cp LICENSE README.md README.zh-CN.md "$stage/"
+          cp LICENSE README.md README.zh-CN.md llms.txt install.sh install.ps1 "$stage/"
           cp -r skills "$stage/"
       - name: Archive (tar.gz)
         if: runner.os != 'Windows'
@@ -112,7 +112,9 @@ jobs:
           cat > release-notes.md <<'NOTES'
           Installed a skill/MCP but it never triggers? descfit simulates, offline, the listing Claude Code / Codex actually see: truncated / name-only / omitted descriptions, lost trigger words, duplicate names, and the MCP tool-definition token bill (estimate from config, or measured with explicit --probe). Includes stress testing for skill authors and an MCP stdio server mode. Visibility simulation under 2026-12 public rules — not a trigger-rate guarantee. Read-only by default; configured MCP commands are never executed without --probe.
 
-          Downloads: linux-x86_64, linux-arm64, macos-arm64, macos-x86_64 (.tar.gz), windows-x86_64 (.zip), plus SHA256SUMS.txt. Each archive contains the descfit binary, LICENSE, READMEs and skills/. Verify with `sha256sum -c SHA256SUMS.txt`. Binaries are not code-signed (macOS quarantine / Windows SmartScreen may warn).
+          Downloads: linux-x86_64, linux-arm64, macos-arm64, macos-x86_64 (.tar.gz), windows-x86_64 (.zip), plus SHA256SUMS.txt. Each archive contains the descfit binary, LICENSE, READMEs, llms.txt, install scripts and skills/. Verify with `sha256sum -c SHA256SUMS.txt`. Binaries are not code-signed (macOS quarantine / Windows SmartScreen may warn).
+
+          中文：装了技能/MCP 却不触发？descfit 离线模拟 Claude Code / Codex 实际看到的技能清单——截断/只剩名字/被省略、丢失触发词、重名、MCP 工具定义 token 账单（配置估算或 --probe 实测），含作者压力测试与 MCP stdio 模式。界面默认中文（--lang en 切英文）。配置密钥一律脱敏，只报存在与计数。按 2026-12 公开规则做可见性模拟，不保证触发率；默认只读，未经 --probe 绝不执行配置命令。一键安装：macOS/Linux `curl -fsSL https://raw.githubusercontent.com/xiaoyuzhou21/descfit/main/install.sh | sh`；Windows `irm https://raw.githubusercontent.com/xiaoyuzhou21/descfit/main/install.ps1 | iex`。下载：linux-x86_64、linux-arm64、macos-arm64、macos-x86_64（.tar.gz）、windows-x86_64（.zip）与 SHA256SUMS.txt，用 `sha256sum -c SHA256SUMS.txt` 校验。未签名（macOS 隔离/Windows SmartScreen 可能警告）。
           NOTES
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*

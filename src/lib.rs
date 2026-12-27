@@ -77,10 +77,14 @@ pub fn parse_context(s: &str) -> Result<Option<u64>, String> {
     let v: f64 = num
         .parse()
         .map_err(|_| format!("bad --context '{s}' (try 200k, 1000000, 1m, unknown)"))?;
-    if v <= 0.0 {
-        return Err("--context must be positive".into());
+    if !v.is_finite() || v <= 0.0 {
+        return Err("--context must be a positive finite number".into());
     }
-    Ok(Some((v * mult as f64) as u64))
+    let total = v * mult as f64;
+    if total > 100_000_000.0 {
+        return Err("--context is implausibly large (max 100m)".into());
+    }
+    Ok(Some(total as u64))
 }
 
 /// Rough token estimate: ~4 ASCII chars/token, ~1 non-ASCII char/token.
@@ -269,12 +273,19 @@ pub fn default_skill_roots() -> Vec<PathBuf> {
 }
 
 pub fn discover_skills(opts: &ScanOptions) -> Vec<Skill> {
+    discover_skills_with_warnings(opts).0
+}
+
+/// Like `discover_skills`, plus warnings for SKILL.md files that exist but
+/// could not be read/parsed as UTF-8 (never silently dropped).
+pub fn discover_skills_with_warnings(opts: &ScanOptions) -> (Vec<Skill>, Vec<String>) {
     let mut roots: Vec<PathBuf> = opts.paths.clone();
     if opts.include_defaults || opts.paths.is_empty() {
         roots.extend(default_skill_roots());
     }
     let mut seen_files: BTreeSet<PathBuf> = BTreeSet::new();
     let mut skills = Vec::new();
+    let mut warnings = Vec::new();
     for root in &roots {
         let mut found = Vec::new();
         collect_skill_files(root, 0, &mut found);
@@ -284,22 +295,27 @@ pub fn discover_skills(opts: &ScanOptions) -> Vec<Skill> {
             if !seen_files.insert(canon) {
                 continue;
             }
-            if let Ok(content) = std::fs::read_to_string(&file) {
-                let fallback = file
-                    .parent()
-                    .and_then(|p| p.file_name())
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "unnamed".into());
-                skills.push(parse_skill_md(
-                    &content,
-                    &fallback,
-                    &file,
-                    &root.display().to_string(),
-                ));
+            match std::fs::read_to_string(&file) {
+                Ok(content) => {
+                    let fallback = file
+                        .parent()
+                        .and_then(|p| p.file_name())
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "unnamed".into());
+                    skills.push(parse_skill_md(
+                        &content,
+                        &fallback,
+                        &file,
+                        &root.display().to_string(),
+                    ));
+                }
+                Err(_) => {
+                    warnings.push(format!("unreadable SKILL.md (skipped): {}", file.display()))
+                }
             }
         }
     }
-    skills
+    (skills, warnings)
 }
 
 fn collect_skill_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
@@ -614,6 +630,7 @@ pub struct McpServer {
     pub args: Vec<String>,
     pub url: Option<String>,
     pub env_keys: usize,
+    pub header_keys: usize,
     pub enabled: bool,
 }
 
@@ -635,6 +652,15 @@ pub fn default_mcp_config_paths() -> Vec<PathBuf> {
 }
 
 pub fn discover_mcp_servers(opts: &ScanOptions, extra_configs: &[PathBuf]) -> Vec<McpServer> {
+    discover_mcp_servers_with_warnings(opts, extra_configs).0
+}
+
+/// Like `discover_mcp_servers`, plus warnings for config files that exist
+/// but are malformed/unreadable (never silently treated as "no servers").
+pub fn discover_mcp_servers_with_warnings(
+    opts: &ScanOptions,
+    extra_configs: &[PathBuf],
+) -> (Vec<McpServer>, Vec<String>) {
     let mut files: Vec<PathBuf> = extra_configs.to_vec();
     for p in &opts.paths {
         if p.is_file() {
@@ -652,32 +678,47 @@ pub fn discover_mcp_servers(opts: &ScanOptions, extra_configs: &[PathBuf]) -> Ve
     }
     let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
     let mut servers = Vec::new();
+    let mut warnings = Vec::new();
     for f in files {
         let canon = std::fs::canonicalize(&f).unwrap_or_else(|_| f.clone());
         if !seen.insert(canon) || !f.is_file() {
             continue;
         }
-        if let Ok(content) = std::fs::read_to_string(&f) {
-            servers.extend(parse_mcp_config(&content, &f));
+        match std::fs::read_to_string(&f) {
+            Ok(content) => match parse_mcp_config_checked(&content, &f) {
+                Ok(found) => servers.extend(found),
+                Err(_) => warnings.push(format!(
+                    "malformed MCP config (not parsed): {}",
+                    f.display()
+                )),
+            },
+            Err(_) => warnings.push(format!("unreadable MCP config (skipped): {}", f.display())),
         }
     }
-    servers
+    (servers, warnings)
 }
 
 /// Parse one MCP config file, any of the five dialects:
 /// claude `.mcp.json` / `~/.claude.json` (+projects.*), cursor, vscode
 /// (`servers`), codex `config.toml` (`[mcp_servers.*]`).
 pub fn parse_mcp_config(content: &str, path: &Path) -> Vec<McpServer> {
+    parse_mcp_config_checked(content, path).unwrap_or_default()
+}
+
+/// `Err` when a JSON-dialect config is malformed (content is never
+/// included in any error, so secrets cannot leak through diagnostics).
+pub fn parse_mcp_config_checked(
+    content: &str,
+    path: &Path,
+) -> Result<Vec<McpServer>, &'static str> {
     let fname = path
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
     if fname.ends_with(".toml") {
-        return parse_codex_toml(content, path);
+        return Ok(parse_codex_toml(content, path));
     }
-    let Ok(v) = json::parse(content) else {
-        return Vec::new();
-    };
+    let v = json::parse(content).map_err(|_| "malformed JSON config")?;
     let mut out = Vec::new();
     let dialect = if path.to_string_lossy().contains(".cursor") {
         "cursor"
@@ -699,15 +740,14 @@ pub fn parse_mcp_config(content: &str, path: &Path) -> Vec<McpServer> {
     if let Some(projects) = v.get("projects").and_then(|x| x.as_obj()) {
         for (proj, pcfg) in projects {
             if let Some(obj) = pcfg.get("mcpServers").and_then(|x| x.as_obj()) {
+                let _ = proj; // project path is never echoed (may be private)
                 for (name, cfg) in obj {
-                    let mut s = server_from_json(name, cfg, path, "claude-home-project");
-                    s.dialect = format!("claude-home-project:{proj}");
-                    out.push(s);
+                    out.push(server_from_json(name, cfg, path, "claude-home-project"));
                 }
             }
         }
     }
-    out
+    Ok(out)
 }
 
 fn server_from_json(name: &str, cfg: &json::Value, path: &Path, dialect: &str) -> McpServer {
@@ -739,6 +779,11 @@ fn server_from_json(name: &str, cfg: &json::Value, path: &Path, dialect: &str) -
             .and_then(|e| e.as_obj())
             .map(|o| o.len())
             .unwrap_or(0),
+        header_keys: cfg
+            .get("headers")
+            .and_then(|e| e.as_obj())
+            .map(|o| o.len())
+            .unwrap_or(0),
         enabled: !matches!(cfg.get("disabled"), Some(json::Value::Bool(true))),
     }
 }
@@ -758,16 +803,22 @@ pub fn parse_codex_toml(content: &str, path: &Path) -> Vec<McpServer> {
             in_env = false;
             let inner = &line[1..line.len() - 1];
             if let Some(rest) = inner.strip_prefix("mcp_servers.") {
-                if let Some(env_of) = rest.strip_suffix(".env") {
+                let sub = rest
+                    .strip_suffix(".env")
+                    .map(|n| (n, false))
+                    .or_else(|| rest.strip_suffix(".http_headers").map(|n| (n, true)))
+                    .or_else(|| rest.strip_suffix(".headers").map(|n| (n, true)));
+                if let Some((env_of, is_header)) = sub {
                     // env sub-table of an already-seen / upcoming server: remember by name
                     cur = Some(McpServer {
-                        name: format!("\0env:{env_of}"),
+                        name: format!("\0{}:{env_of}", if is_header { "hdr" } else { "env" }),
                         config_path: path.to_path_buf(),
                         dialect: "codex".into(),
                         command: None,
                         args: vec![],
                         url: None,
                         env_keys: 0,
+                        header_keys: 0,
                         enabled: true,
                     });
                     in_env = true;
@@ -780,6 +831,7 @@ pub fn parse_codex_toml(content: &str, path: &Path) -> Vec<McpServer> {
                         args: vec![],
                         url: None,
                         env_keys: 0,
+                        header_keys: 0,
                         enabled: true,
                     });
                 }
@@ -792,7 +844,11 @@ pub fn parse_codex_toml(content: &str, path: &Path) -> Vec<McpServer> {
         };
         let (key, val) = (key.trim(), val.trim());
         if in_env {
-            s.env_keys += 1;
+            if s.name.starts_with("\0hdr:") {
+                s.header_keys += 1;
+            } else {
+                s.env_keys += 1;
+            }
             continue;
         }
         match key {
@@ -815,21 +871,132 @@ pub fn parse_codex_toml(content: &str, path: &Path) -> Vec<McpServer> {
         out.push(s);
     }
     // fold env markers into their servers
-    let mut env_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut env_counts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     out.retain(|s| {
-        if let Some(n) = s.name.strip_prefix("\0env:") {
-            env_counts.insert(n.to_string(), s.env_keys);
+        let marker = s
+            .name
+            .strip_prefix("\0env:")
+            .or_else(|| s.name.strip_prefix("\0hdr:"));
+        if let Some(n) = marker {
+            let e = env_counts.entry(n.to_string()).or_default();
+            e.0 += s.env_keys;
+            e.1 += s.header_keys;
             false
         } else {
             true
         }
     });
     for s in &mut out {
-        if let Some(c) = env_counts.get(&s.name) {
-            s.env_keys = *c;
+        if let Some((env_c, hdr_c)) = env_counts.get(&s.name) {
+            s.env_keys = *env_c;
+            s.header_keys = *hdr_c;
         }
     }
     out
+}
+
+// ---------- secret redaction (P0) ----------
+//
+// Config values are never echoed. A URL can carry userinfo, a query token
+// or a fragment; a command string can embed a token; args/env/headers
+// routinely hold API keys. Output therefore reports only presence and
+// counts, plus an allowlisted launcher basename (npx/node/...) that cannot
+// be a secret because it must match the allowlist exactly.
+
+const KNOWN_LAUNCHERS: &[&str] = &[
+    "npx",
+    "node",
+    "nodejs",
+    "python",
+    "python3",
+    "uv",
+    "uvx",
+    "pipx",
+    "docker",
+    "podman",
+    "deno",
+    "bun",
+    "bunx",
+    "cargo",
+    "go",
+    "java",
+    "ruby",
+    "php",
+    "dotnet",
+    "sh",
+    "bash",
+    "zsh",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "env",
+];
+
+/// Allowlisted launcher basename, or `None` for a custom command (whose
+/// text is never printed). Strips directories and a `.exe` suffix.
+pub fn command_launcher(command: &str) -> Option<&'static str> {
+    let base = command
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(command)
+        .trim()
+        .to_ascii_lowercase();
+    let base = base.strip_suffix(".exe").unwrap_or(&base);
+    KNOWN_LAUNCHERS.iter().find(|&&k| k == base).copied()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UrlFacts {
+    /// Only http/https/ws/wss are reported; anything else is `None`.
+    pub scheme: Option<&'static str>,
+    pub has_credentials: bool,
+    pub query_params: usize,
+    pub has_fragment: bool,
+}
+
+/// Presence/count facts about a URL — never host, path, userinfo or values.
+pub fn url_facts(url: &str) -> UrlFacts {
+    let (scheme, rest) = match url.split_once("://") {
+        Some((sch, rest)) => {
+            let known = ["http", "https", "ws", "wss"]
+                .into_iter()
+                .find(|k| sch.eq_ignore_ascii_case(k));
+            (known, rest)
+        }
+        None => (None, url),
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    let has_credentials = authority.contains('@');
+    let query_params = match rest.split_once('?') {
+        Some((_, q)) => {
+            let q = q.split('#').next().unwrap_or("");
+            if q.is_empty() {
+                0
+            } else {
+                q.split('&').filter(|x| !x.is_empty()).count()
+            }
+        }
+        None => 0,
+    };
+    UrlFacts {
+        scheme,
+        has_credentials,
+        query_params,
+        has_fragment: rest.contains('#'),
+    }
+}
+
+/// Assumptions that must travel with every report (never hidden).
+pub fn assumptions() -> Vec<&'static str> {
+    vec![
+        "visibility simulation under 2026-12 public docs; not a trigger-rate guarantee",
+        "budget overflow drops from the tail of discovery order (Claude Code really drops least-used first; usage is unknowable offline)",
+        "token numbers are estimates (~4 ASCII chars/token, ~1 non-ASCII char/token)",
+        "Codex shortening is modelled as longest-first halving to a 40-char floor; the real algorithm is not fully public",
+        "MCP bill without --probe is an assumption (tools/server x tokens/tool, with a range), not a measurement",
+        "config secrets are redacted: URLs/commands/args/env/header values are never printed, only presence and counts",
+    ]
 }
 
 // ---------- MCP bill estimate (no probe) ----------
@@ -1073,6 +1240,32 @@ mod tests {
         assert_eq!(parse_context("1m").unwrap(), Some(1_000_000));
         assert_eq!(parse_context("unknown").unwrap(), None);
         assert!(parse_context("banana").is_err());
+    }
+
+    #[test]
+    fn redaction_facts_never_carry_values() {
+        let f = url_facts("https://user:secret@host.example/mcp?token=abc&x=1#frag");
+        assert_eq!(f.scheme, Some("https"));
+        assert!(f.has_credentials);
+        assert_eq!(f.query_params, 2);
+        assert!(f.has_fragment);
+        assert_eq!(url_facts("ftp://host/x").scheme, None);
+        assert_eq!(command_launcher("/usr/local/bin/npx"), Some("npx"));
+        assert_eq!(command_launcher("C:\\tools\\node.exe"), Some("node"));
+        assert_eq!(command_launcher("/opt/secret-token-123/run.sh"), None);
+        assert_eq!(command_launcher("my-custom-server"), None);
+    }
+
+    #[test]
+    fn malformed_config_is_an_error_not_empty() {
+        assert!(parse_mcp_config_checked("{bad", Path::new("/p/.mcp.json")).is_err());
+        assert!(parse_mcp_config_checked("{}", Path::new("/p/.mcp.json")).is_ok());
+        // per-project dialect must not embed the project path
+        let s = parse_mcp_config(
+            r#"{"projects":{"/private/proj":{"mcpServers":{"b":{"command":"node"}}}}}"#,
+            Path::new("/home/u/.claude.json"),
+        );
+        assert_eq!(s[0].dialect, "claude-home-project");
     }
 
     #[test]

@@ -41,7 +41,8 @@ pub fn probe_server(server: &McpServer, timeout: Duration) -> ProbeResult {
         .spawn()
     {
         Ok(c) => c,
-        Err(e) => return fail(format!("spawn failed: {e}")),
+        // Never echo the command/args (may embed secrets); kind only.
+        Err(e) => return fail(format!("spawn failed ({:?})", e.kind())),
     };
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
@@ -61,7 +62,7 @@ pub fn probe_server(server: &McpServer, timeout: Duration) -> ProbeResult {
     let send = |stdin: &mut std::process::ChildStdin, msg: &str| -> Result<(), String> {
         writeln!(stdin, "{msg}")
             .and_then(|_| stdin.flush())
-            .map_err(|e| e.to_string())
+            .map_err(|e| format!("write to server stdin failed ({:?})", e.kind()))
     };
     let result = (|| -> Result<ProbeResult, String> {
         send(
@@ -119,7 +120,16 @@ fn wait_for_id(rx: &mpsc::Receiver<String>, id: i64, timeout: Duration) -> Resul
         if let Ok(v) = json::parse(line.trim()) {
             if matches!(v.get("id"), Some(Value::Num(n)) if *n as i64 == id) {
                 if let Some(err) = v.get("error") {
-                    return Err(format!("server error: {}", err.to_string_compact()));
+                    // Error payloads can echo config/secrets: code only.
+                    let code = err
+                        .get("code")
+                        .and_then(|c| match c {
+                            Value::Num(n) => Some(*n as i64),
+                            _ => None,
+                        })
+                        .map(|c| c.to_string())
+                        .unwrap_or_else(|| "unknown".into());
+                    return Err(format!("server returned JSON-RPC error (code {code})"));
                 }
                 return Ok(v);
             }

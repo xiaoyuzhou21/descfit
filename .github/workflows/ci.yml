@@ -1,0 +1,22 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: smoke
+        run: |
+          ./target/release/descfit --version
+          ./target/release/descfit check --path examples
+          ./target/release/descfit check --path examples --json
+          ./target/release/descfit stress examples/demo-skills/pdf-tools --installed 15 --no-fail

@@ -1,0 +1,30 @@
+[package]
+name = "descfit"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Installed a skill/MCP but it never triggers? Offline simulator of the skill listing Claude Code / Codex actually see: truncation, name-only, omitted, lost trigger words, and the MCP tool-definition token bill."
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/xiaoyuzhou21/descfit"
+keywords = ["claude-code", "codex", "mcp", "skills", "cli"]
+categories = ["command-line-utilities"]
+
+[lib]
+name = "descfit"
+path = "src/lib.rs"
+
+[[bin]]
+name = "descfit"
+path = "src/main.rs"
+
+# Zero dependencies on purpose: offline, tiny, auditable. JSON/YAML-frontmatter/
+# TOML-subset parsing is hand-rolled in src/.
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

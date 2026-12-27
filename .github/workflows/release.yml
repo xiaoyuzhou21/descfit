@@ -1,0 +1,126 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build assets for (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  build:
+    name: build (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: linux-x86_64, os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, bin: descfit }
+          - { label: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, bin: descfit }
+          - { label: macos-arm64, os: macos-15, target: aarch64-apple-darwin, bin: descfit }
+          - { label: macos-x86_64, os: macos-15-intel, target: x86_64-apple-darwin, bin: descfit }
+          - { label: windows-x86_64, os: windows-latest, target: x86_64-pc-windows-msvc, bin: descfit.exe }
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      LABEL: ${{ matrix.label }}
+      TARGET: ${{ matrix.target }}
+      BIN: ${{ matrix.bin }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+      - name: Validate tag matches Cargo.toml version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')"
+          test "$TAG" = "v$version"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Test
+        shell: bash
+        run: cargo test --locked --target "$TARGET"
+      - name: Build release
+        shell: bash
+        run: cargo build --release --locked --target "$TARGET"
+      - name: Smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="target/$TARGET/release/$BIN"
+          test "$("$bin" --version)" = "descfit ${TAG#v}"
+          "$bin" check --path examples
+          "$bin" check --path examples --json
+      - name: Stage package
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="descfit-$TAG-$LABEL"
+          mkdir -p dist "$stage"
+          cp "target/$TARGET/release/$BIN" "$stage/"
+          cp LICENSE README.md README.zh-CN.md "$stage/"
+          cp -r skills "$stage/"
+      - name: Archive (tar.gz)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: tar -czf "dist/descfit-$TAG-$LABEL.tar.gz" "descfit-$TAG-$LABEL"
+      - name: Archive (zip)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "descfit-$env:TAG-$env:LABEL" -DestinationPath "dist/descfit-$env:TAG-$env:LABEL.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.label }}
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    name: publish release assets
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Assemble, checksum, upload and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          archives=(
+            "descfit-$TAG-linux-x86_64.tar.gz"
+            "descfit-$TAG-linux-arm64.tar.gz"
+            "descfit-$TAG-macos-arm64.tar.gz"
+            "descfit-$TAG-macos-x86_64.tar.gz"
+            "descfit-$TAG-windows-x86_64.zip"
+          )
+          for archive in "${archives[@]}"; do test -s "dist/$archive"; done
+          (cd dist && sha256sum "${archives[@]}" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          cat > release-notes.md <<'NOTES'
+          Installed a skill/MCP but it never triggers? descfit simulates, offline, the listing Claude Code / Codex actually see: truncated / name-only / omitted descriptions, lost trigger words, duplicate names, and the MCP tool-definition token bill (estimate from config, or measured with explicit --probe). Includes stress testing for skill authors and an MCP stdio server mode. Visibility simulation under 2026-12 public rules — not a trigger-rate guarantee. Read-only by default; configured MCP commands are never executed without --probe.
+
+          Downloads: linux-x86_64, linux-arm64, macos-arm64, macos-x86_64 (.tar.gz), windows-x86_64 (.zip), plus SHA256SUMS.txt. Each archive contains the descfit binary, LICENSE, READMEs and skills/. Verify with `sha256sum -c SHA256SUMS.txt`. Binaries are not code-signed (macOS quarantine / Windows SmartScreen may warn).
+          NOTES
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "descfit $TAG — why your skill never triggers" --notes-file release-notes.md
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "descfit $TAG — why your skill never triggers" --notes-file release-notes.md dist/*
+          fi
+          rm -rf verify && mkdir verify
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir verify --clobber
+          (cd verify && sha256sum -c SHA256SUMS.txt)
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY"

@@ -142,7 +142,7 @@ for line in sys.stdin:
         root.join(".mcp.json"),
         format!(
             r#"{{"mcpServers":{{"fake":{{"command":"python3","args":["{}"]}}}}}}"#,
-            server.display()
+            server.display().to_string().replace('\\', "\\\\")
         ),
     )
     .unwrap();

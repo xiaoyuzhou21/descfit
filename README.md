@@ -1,5 +1,7 @@
 # descfit
 
+> 📦 **Merged into pipefit**: everything descfit did is now [`pipefit describe`](https://github.com/xiaoyuzhou21/pipefit#describe-skillmcp-listing-visibility-bill-descfit-merged-in) (`pipefit describe check/scan/simulate/mcp/stress`, MCP tools `describe_*`). This repo is archived to preserve history; descfit 0.1.0 on crates.io stays but will not be updated — please switch to `cargo install pipefit`.
+
 > 🛠️ **维护模式**：本项目仍可用，欢迎提 issue；后续只修真 bug 与安全问题，不再加新功能。
 > **Maintenance mode:** still usable and issues are welcome; only real bug and security fixes from here, no new features.
 

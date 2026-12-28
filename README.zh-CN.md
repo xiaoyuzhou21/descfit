@@ -1,5 +1,7 @@
 # descfit
 
+> 📦 **已合并进 pipefit**：descfit 的全部功能现在是 [`pipefit describe`](https://github.com/xiaoyuzhou21/pipefit#describe技能mcp-清单可见性账单原-descfit-并入)（`pipefit describe check/scan/simulate/mcp/stress`，MCP 工具 `describe_*`）。本仓归档保留历史，crates.io 上的 descfit 0.1.0 保留但不再更新——请改用 `cargo install pipefit`。
+
 > 🛠️ **维护模式**：本项目仍可用，欢迎提 issue；后续只修真 bug 与安全问题，不再加新功能。
 
 **装了技能 / MCP 却不触发？** descfit 离线模拟 Claude Code / Codex 实际看到的

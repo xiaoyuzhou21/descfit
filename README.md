@@ -1,5 +1,8 @@
 # descfit
 
+> 🛠️ **维护模式**：本项目仍可用，欢迎提 issue；后续只修真 bug 与安全问题，不再加新功能。
+> **Maintenance mode:** still usable and issues are welcome; only real bug and security fixes from here, no new features.
+
 **Installed a skill / MCP server but it never triggers?** descfit simulates,
 offline, the listing Claude Code / Codex actually see — which skill
 descriptions are truncated, reduced to name-only, or omitted entirely, which

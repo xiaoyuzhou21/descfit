@@ -28,6 +28,9 @@ With 160 installed skills (~383-char descriptions, 200k context) the same
 check shows the failure direction people report: Claude Code keeps 14
 descriptions and drops 146 to name-only; Codex shortens all 160.
 
+
+**No command line?** Grab the [desktop app](https://github.com/xiaoyuzhou21/descfit/releases/tag/app-v0.1.0): one-click scan of your skills/MCP bill (macOS .dmg for both archs / Windows setup.exe / Linux .deb + AppImage, unsigned — see release notes for first-open steps). The tar.gz/zip below is the CLI build for terminals and AI agents.
+
 ## Why
 
 Skill triggering depends on a *listing* the agent builds from every installed

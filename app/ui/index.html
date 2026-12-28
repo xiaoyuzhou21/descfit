@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>descfit · 技能触发体检</title>
+<link rel="stylesheet" href="style.css"></head><body><main class="wrap">
+<header class="head"><div><h1>descfit</h1><p class="tag" data-en="技能/MCP 描述截断与 token 账单扫描">离线模拟 Claude Code / Codex 实际看到的技能清单：哪些描述被截断、只剩名字或被省略，MCP 工具定义每轮烧多少 token。只读扫描，密钥脱敏。</p></div>
+<button id="langBtn" class="lang" type="button">English</button></header>
+
+<section class="card">
+<p class="drop-big" data-en="Scan installed skills / MCP">扫描本机装的技能 / MCP</p>
+<p class="drop-sub">默认扫描 ~/.claude/skills、~/.codex/skills、~/.claude.json、.mcp.json 等位置（只读，配置密钥一律脱敏，只报存在与计数；绝不擅自执行配置里的命令）。</p>
+<div style="text-align:center">
+<button id="scanBtn" class="primary" data-en="Scan now">一键扫描体检</button>
+<button id="pickBtn" class="ghost" data-en="Scan a folder I pick…">选一个文件夹扫描…</button></div>
+<div class="grid"><label>上下文窗口<select id="context"><option value="200k">200k</option><option value="1m">1m</option><option value="unknown">unknown</option></select></label>
+<label>Agent<select id="agent"><option value="both">both（Claude Code + Codex）</option><option value="claude-code">claude-code</option><option value="codex">codex</option></select></label></div>
+<p class="foot">结果是一屏账单：多少技能可见 / 被截断 / 只剩名字 / 被省略，哪些触发词掉到截断点之后，MCP 工具定义每轮估算烧多少 token。这是可见性模拟，不保证触发率。</p>
+</section><section id="dropZone" class="drop"><p class="drop-sub" data-en="…or drop a skills folder here">…也可以把技能文件夹拖到这里扫描</p></section>
+
+<p id="status" role="status" aria-live="polite"></p>
+<pre id="output" aria-label="输出">结果会显示在这里。</pre>
+<footer class="foot">本地运行、不上传、不联网。当前构建未做代码签名（没有买证书），第一次打开可能被系统拦一下，打开方法见 Release 说明 / app/README.md。Unsigned build — see release notes for first-open steps.</footer>
+</main><script src="main.js"></script></body></html>

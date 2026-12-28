@@ -24,6 +24,9 @@ MCP: 2 个已配置 server, 2 个启用
 装 160 个技能（描述约 383 字符、200k 上下文）时，同一检查复现了大家报告的
 失效方向：Claude Code 只保住 14 条描述、146 条只剩名字；Codex 把 160 条全部缩短。
 
+
+**不想用命令行？** 有[桌面 App](https://github.com/xiaoyuzhou21/descfit/releases/tag/app-v0.1.0)：一键扫描本机技能/MCP 账单（macOS 双架构 .dmg / Windows setup.exe / Linux .deb 与 AppImage，未签名，首次打开方式见 Release 说明）。下面的 tar.gz/zip 是命令行版，给终端和 AI agent 用。
+
 ## 为什么
 
 技能触发靠 agent 用所有已装技能的 name+description 拼出的清单，而清单有硬预算。

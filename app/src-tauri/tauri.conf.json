@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:"
+    },
+    "windows": [
+      {
+        "dragDropEnabled": true,
+        "height": 820,
+        "label": "main",
+        "minHeight": 560,
+        "minWidth": 640,
+        "resizable": true,
+        "title": "descfit · 技能触发体检",
+        "width": 940
+      }
+    ],
+    "withGlobalTauri": true
+  },
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "bundle": {
+    "active": true,
+    "category": "Utility",
+    "externalBin": [
+      "binaries/descfit"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
+    "longDescription": "离线模拟 Claude Code / Codex 实际看到的技能清单：哪些描述被截断、只剩名字或被省略，MCP 工具定义每轮烧多少 token。只读扫描，密钥脱敏。",
+    "macOS": {
+      "signingIdentity": "-"
+    },
+    "publisher": "xiaoyuzhou21",
+    "shortDescription": "技能/MCP 描述截断与 token 账单扫描",
+    "targets": [
+      "app",
+      "dmg",
+      "msi",
+      "nsis",
+      "appimage",
+      "deb"
+    ]
+  },
+  "identifier": "com.xiaoyuzhou21.descfit",
+  "mainBinaryName": "descfit-app",
+  "productName": "descfit",
+  "version": "0.1.0"
+}

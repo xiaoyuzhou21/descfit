@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.xiaoyuzhou21/descfit",
+  "title": "descfit",
+  "description": "Simulate the skill/MCP listing agents actually see; find lost trigger words.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/xiaoyuzhou21/descfit",
+    "source": "github",
+    "id": "1514403230"
+  },
+  "packages": [
+    {
+      "registryType": "cargo",
+      "identifier": "descfit",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}

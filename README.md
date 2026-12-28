@@ -158,3 +158,8 @@ exposed over MCP). A ready-made skill is in [`skills/descfit/SKILL.md`](skills/d
 ## License
 
 MIT © Alejandro
+
+## MCP Registry
+
+- MCP Registry name: `mcp-name: io.github.xiaoyuzhou21/descfit`
+- 作为 MCP 服务器运行 / Run as an MCP server (stdio): `descfit mcp`
